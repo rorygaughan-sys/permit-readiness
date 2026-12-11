@@ -5,18 +5,35 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Permit Readiness</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f1f3ef;color:#172823;font:15px/1.5 system-ui,sans-serif}
-main{max-width:1180px;margin:auto;padding:clamp(20px,5vw,64px) 20px}
-header{background:#173830;color:#fff;padding:clamp(22px,5vw,48px);border-radius:18px}h1{font-size:clamp(32px,6vw,58px);letter-spacing:-.055em;line-height:1;margin:0}header p{max-width:60ch;color:#dce9e4}
-.controls,.stats{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:20px 0}
-button{background:#d9ebaa;color:#172823;border:0;border-radius:8px;font:inherit;font-weight:700;padding:10px 16px;cursor:pointer}button:disabled{opacity:.55}
-.stats div{background:white;border:1px solid #d5ded8;border-radius:10px;padding:12px 18px;min-width:140px}.stats strong{font-size:23px;display:block}
-.panel{background:#fff;border:1px solid #d5ded8;border-radius:12px;padding:18px;margin:18px 0;overflow:auto}h2{font-size:20px;margin:0 0 12px}
-table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9e5;vertical-align:top}th{background:#edf3ee}td small{display:block;color:#465b52}a{color:#245d4b}header a{color:white}.label{font-weight:700}
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=DM+Sans:wght@400;500;600;700&display=swap');
+:root{color-scheme:light;--ink:#17201f;--charcoal:#202827;--yellow:#ffcf33;--paper:#f3f1e9;--line:#d5d5c9;--display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif}
+main{max-width:1320px;margin:auto;padding:28px clamp(14px,4vw,48px) 40px}
+header{position:relative;overflow:hidden;isolation:isolate;color:#fff;background:var(--charcoal);padding:clamp(28px,5.4vw,72px);border:1px solid #131917;box-shadow:0 6px 0 #111816}
+header::before{content:"";position:absolute;inset:0;z-index:-1;background:repeating-linear-gradient(90deg,transparent 0 39px,#ffffff13 40px),repeating-linear-gradient(0deg,transparent 0 39px,#ffffff13 40px);mask-image:linear-gradient(90deg,transparent 10%,#000)}
+header::after{content:"";position:absolute;z-index:-1;right:-28px;bottom:-45px;width:clamp(110px,29vw,350px);height:78%;transform:skewX(-22deg);background:repeating-linear-gradient(-45deg,var(--yellow) 0 16px,#111816 16px 32px);opacity:.25;border-left:3px solid var(--yellow);mask-image:linear-gradient(35deg,transparent,#000)}
+.site-label{display:inline-block;background:var(--yellow);color:#171a16;font-family:var(--display);font-size:16px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;padding:4px 11px;margin-bottom:12px}
+h1{font:800 clamp(54px,9vw,112px)/.86 var(--display);letter-spacing:-.025em;text-transform:uppercase;margin:0}
+header p{max-width:49ch;margin:20px 0 0;color:#e3e7df;font-size:clamp(14px,1.8vw,17px)}
+.controls,.stats{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:24px 0 12px}
+.controls{padding:10px 0 0}.controls label{display:flex;gap:8px;align-items:center;padding:8px 0}input{accent-color:#222b28;width:16px;height:16px}
+button{color:#121611;background:var(--yellow);border:1px solid #252b21;box-shadow:3px 3px 0 #252b21;border-radius:3px;font:800 19px/1 var(--display);text-transform:uppercase;letter-spacing:.035em;padding:13px 18px;cursor:pointer}
+button:hover:not(:disabled){background:#ffe37b;transform:translateY(-1px)}button:disabled{opacity:.55;cursor:progress}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #275b70;outline-offset:3px}
+#status{margin:12px 0;font-size:13px;color:#444d45}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:16px 0}.stats div{min-width:0;background:#fffdf5;border:1px solid var(--line);border-left:6px solid var(--yellow);padding:12px 15px;font-weight:700}
+.stats strong{display:block;font:800 clamp(32px,5vw,53px)/1 var(--display)}.stats div:nth-child(2){border-left-color:#e57937}.stats div:nth-child(3){border-left-color:#6e917a}
+.panel{background:#fffdf8;border:1px solid var(--line);border-top:5px solid var(--ink);padding:clamp(13px,2.4vw,24px);margin:18px 0;overflow:auto}
+h2{font:800 clamp(25px,3vw,34px)/1 var(--display);letter-spacing:.015em;text-transform:uppercase;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #e6e3d8;vertical-align:top}
+th{background:#29322e;color:#fff;font-weight:700;font-size:13px}tbody tr:nth-child(even){background:#f8f6ee}tbody tr:hover{background:#fff3ca}tbody td:first-child{font-weight:700}
+td small{display:block;color:#4d5850;margin-top:3px;font-weight:400}.recommendation{display:inline-block;padding:3px 8px;border-radius:3px;font-weight:800;background:#e7e9e2;color:#25322b;line-height:1.35}
+.recommendation[data-status="Chase today"]{background:#ffd865;color:#4b2b00}.recommendation[data-status="Provisional booking"]{background:#d7e9d8;color:#214533}.recommendation[data-status="Verify manually"],.recommendation[data-status="Hold for review"]{background:#f4d8c9;color:#6b3020}
+a{color:#254d43;text-underline-offset:3px}.panel+ p{font-size:13px}
+@media(max-width:540px){main{padding-top:13px}.stats{gap:6px}.stats div{padding:9px 7px;border-left-width:3px;font-size:12px}.controls{gap:6px}.site-label{font-size:14px}}
 </style>
 </head>
 <body><main>
-<header><h1>Permit Readiness</h1><p>Review permit follow-ups and provisional crew bookings over the next 14 days. The Planning Manager makes the final decision.</p></header>
+<header><span class="site-label">Construction planning</span><h1>Permit Readiness</h1><p>Review permit follow-ups and provisional crew bookings over the next 14 days. The Planning Manager makes the final decision.</p></header>
 <div class="controls"><button id="refresh">Check live permits</button><label><input id="rehearsal" type="checkbox"> Use rehearsal overrides from the Jobs sheet</label></div>
 <p id="status" role="status">Loading the Jobs sheet and DataSF…</p>
 <section class="stats" id="stats" aria-label="Planning summary"></section>
@@ -263,7 +280,15 @@ function render(results, remaining) {
     ];
     for (const [primary, ...details] of values) {
       const td = tr.insertCell();
-      td.textContent = primary;
+      if (td.cellIndex === 4) {
+        const label = document.createElement("span");
+        label.className = "recommendation";
+        label.dataset.status = row.label;
+        label.textContent = primary;
+        td.append(label);
+      } else {
+        td.textContent = primary;
+      }
       for (const detail of details.filter(Boolean)) {
         const small = document.createElement("small");
         small.textContent = detail;

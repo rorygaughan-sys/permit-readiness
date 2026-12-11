@@ -365,9 +365,42 @@ function answerQuestion(question) {
   return "I can answer questions about job recommendations, historical permit lead times and crew bookings. Try asking about a job ID or a permit type.";
 }
 
-document.getElementById("ask-form").addEventListener("submit", event => {
+const aiEndpoint = "https://permit-readiness-ai.rorygaughan.workers.dev/ask";
+const askButton = document.querySelector("#ask-form button");
+document.getElementById("ask-form").addEventListener("submit", async event => {
   event.preventDefault();
-  answerBox.textContent = answerQuestion(questionBox.value.trim());
+  const question = questionBox.value.trim();
+  if (!question || askButton.disabled) return;
+  const snapshot = latestRun;
+  const evidence = {
+    historical:history,
+    live:snapshot ? {
+      rehearsal:snapshot.rehearsal,
+      remaining_crew_days:snapshot.remaining,
+      jobs:snapshot.results.map(row => ({
+        id:row.job.job_id, permit_type:row.job.permit_type, planned_start:row.job.planned_start_date,
+        recommendation:row.label, reason:row.reason, permit_status:row.status, age_days:row.age,
+        crew_days_allocated:row.allocated, source_timestamp:row.permit?.data_as_of,
+        benchmark:row.benchmark, rehearsal_overrides:row.overrides
+      }))
+    } : null
+  };
+  askButton.disabled = true;
+  answerBox.textContent = "Checking the available evidence…";
+  try {
+    const response = await fetch(aiEndpoint, {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      signal:AbortSignal.timeout(24000), body:JSON.stringify({question,evidence})
+    });
+    if (!response.ok) throw new Error("AI unavailable");
+    const result = await response.json();
+    if (typeof result.answer !== "string" || !result.answer.trim()) throw new Error("No AI answer");
+    if (snapshot === latestRun) answerBox.textContent = "AI explanation · " + result.answer;
+  } catch {
+    if (snapshot === latestRun) answerBox.textContent = "Built-in answer · " + answerQuestion(question);
+  } finally {
+    askButton.disabled = false;
+  }
 });
 
 async function run() {

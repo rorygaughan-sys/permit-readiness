@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Permit Readiness</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f3ef;color:#172823;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:clamp(20px,5vw,64px) 20px}
+header{background:#173830;color:#fff;padding:clamp(22px,5vw,48px);border-radius:18px}h1{font-size:clamp(32px,6vw,58px);letter-spacing:-.055em;line-height:1;margin:0}header p{max-width:60ch;color:#dce9e4}
+.controls,.stats{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:20px 0}
+button{background:#d9ebaa;color:#172823;border:0;border-radius:8px;font:inherit;font-weight:700;padding:10px 16px;cursor:pointer}button:disabled{opacity:.55}
+.stats div{background:white;border:1px solid #d5ded8;border-radius:10px;padding:12px 18px;min-width:140px}.stats strong{font-size:23px;display:block}
+.panel{background:#fff;border:1px solid #d5ded8;border-radius:12px;padding:18px;margin:18px 0;overflow:auto}h2{font-size:20px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e4e9e5;vertical-align:top}th{background:#edf3ee}td small{display:block;color:#465b52}a{color:#245d4b}header a{color:white}.label{font-weight:700}
+</style>
+</head>
+<body><main>
+<header><h1>Permit Readiness</h1><p>Review permit follow-ups and provisional crew bookings over the next 14 days. The Planning Manager makes the final decision.</p></header>
+<div class="controls"><button id="refresh">Check live permits</button><label><input id="rehearsal" type="checkbox"> Use rehearsal overrides from the Jobs sheet</label></div>
+<p id="status" role="status">Loading the Jobs sheet and DataSF…</p>
+<section class="stats" id="stats" aria-label="Planning summary"></section>
+<section class="panel"><h2>Job recommendations</h2><table><thead><tr><th>Job and permit</th><th>Planned start</th><th>Permit status and age</th><th>Historical median / P90</th><th>Recommendation</th><th>Crew-days allocated</th></tr></thead><tbody id="results"></tbody></table></section>
+<section class="panel"><h2>Historical evidence</h2><div id="evidence"></div></section>
+<p><a href="https://docs.google.com/spreadsheets/d/1A1mRdtZ_WhvvV7G0Dpq-bN8n6HboJxgs9wwp_uv6Ay8/edit">Jobs sheet</a> · <a href="https://data.sf.gov/Housing-and-Buildings/Building-Permits/i98e-djp9">DataSF permit records</a> · <a href="https://www.kaggle.com/datasets/aparnashastry/building-permit-applications-data">Historical dataset</a></p>
+</main>
+<script id="history" type="application/json">{
+  "all_types": {
+    "n": 168182,
+    "median_days": 0.0,
+    "p90_days": 50,
+    "same_day": 106575,
+    "over_365_days": 2533
+  },
+  "by_permit_type": {
+    "1": {
+      "n": 148,
+      "median_days": 378.0,
+      "p90_days": 884,
+      "same_day": 0,
+      "over_365_days": 77
+    },
+    "2": {
+      "n": 480,
+      "median_days": 303.0,
+      "p90_days": 839,
+      "same_day": 0,
+      "over_365_days": 204
+    },
+    "3": {
+      "n": 7854,
+      "median_days": 197.0,
+      "p90_days": 524,
+      "same_day": 4,
+      "over_365_days": 1662
+    },
+    "4": {
+      "n": 2380,
+      "median_days": 10.0,
+      "p90_days": 165,
+      "same_day": 484,
+      "over_365_days": 59
+    },
+    "5": {
+      "n": 70,
+      "median_days": 64.0,
+      "p90_days": 205,
+      "same_day": 2,
+      "over_365_days": 1
+    },
+    "6": {
+      "n": 336,
+      "median_days": 227.0,
+      "p90_days": 868,
+      "same_day": 20,
+      "over_365_days": 129
+    },
+    "7": {
+      "n": 358,
+      "median_days": 9.0,
+      "p90_days": 167,
+      "same_day": 83,
+      "over_365_days": 2
+    },
+    "8": {
+      "n": 156556,
+      "median_days": 0.0,
+      "p90_days": 22,
+      "same_day": 105982,
+      "over_365_days": 399
+    }
+  },
+  "type_3_by_filing_year": {
+    "2013": {
+      "n": 1845,
+      "median_days": 176,
+      "p90_days": 552,
+      "same_day": 0,
+      "over_365_days": 410
+    },
+    "2014": {
+      "n": 1803,
+      "median_days": 217,
+      "p90_days": 613,
+      "same_day": 1,
+      "over_365_days": 477
+    },
+    "2015": {
+      "n": 1918,
+      "median_days": 225.0,
+      "p90_days": 573,
+      "same_day": 2,
+      "over_365_days": 476
+    },
+    "2016": {
+      "n": 1573,
+      "median_days": 211,
+      "p90_days": 441,
+      "same_day": 1,
+      "over_365_days": 292
+    },
+    "2017": {
+      "n": 710,
+      "median_days": 111.0,
+      "p90_days": 252,
+      "same_day": 0,
+      "over_365_days": 7
+    }
+  },
+  "distinct_permits_by_eligibility": {
+    "valid": 168182,
+    "missing_issued_date": 13274,
+    "conflicting_dates": 39
+  },
+  "raw_distinct_counts_by_type": {
+    "1": 295,
+    "2": 778,
+    "3": 12336,
+    "4": 2858,
+    "5": 82,
+    "6": 538,
+    "7": 506,
+    "8": 164102
+  },
+  "checks": [
+    "Distinct permit counts reconciled to original CSV",
+    "Type counts, medians and P90 reconciled to existing summary",
+    "P90 independently recomputed from duration-frequency counts"
+  ]
+}
+</script>
+<script>
+"use strict";
+const sheetUrl = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTagyIWbqUWJM69Wpk0VTcsZqEo1ticBSy1L0SwbKtokHI3FCVrcK9yb5zWZcMqOydfDDeWkxEvUuon/pub?gid=44323964&single=true&output=csv";
+const permitsUrl = "https://data.sf.gov/resource/i98e-djp9.json";
+const history = JSON.parse(document.getElementById("history").textContent);
+const day = 86400000;
+const capacity = 5;
+const statusBox = document.getElementById("status");
+const body = document.getElementById("results");
+const refresh = document.getElementById("refresh");
+const rehearsal = document.getElementById("rehearsal");
+const stats = document.getElementById("stats");
+
+function parseCsv(text) {
+  const rows = [[]];
+  const fields = /"((?:[^"]|"")*)"|([^",\r\n]+)|,|\r?\n/g;
+  let value = "";
+  for (const match of text.replace(/^\uFEFF/, "").matchAll(fields)) {
+    if (match[0] === ",") { rows.at(-1).push(value); value = ""; }
+    else if (match[0].endsWith("\n") && match[1] === undefined) {
+      rows.at(-1).push(value); rows.push([]); value = "";
+    } else value = match[1] === undefined ? match[2] : match[1].replace(/""/g, '"');
+  }
+  rows.at(-1).push(value);
+  const headers = rows.shift();
+  return rows.filter(row => row.some(Boolean)).map(row =>
+    Object.fromEntries(headers.map((key, index) => [key, (row[index] ?? "").trim()])));
+}
+
+const calendarDay = value => /^\d{4}-\d{2}-\d{2}/.test(value ?? "") ? Date.parse(value.slice(0, 10)) / day : NaN;
+const todayInSF = now => calendarDay(new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Los_Angeles", year:"numeric", month:"2-digit", day:"2-digit"}).format(now));
+
+function decide(job, records, now, whatIf) {
+  const benchmark = history.by_permit_type[job.permit_type];
+  const permit = records[0];
+  const result = {job, benchmark, permit, allocated:0, status:"Unavailable", age:null, overrides:[]};
+  const action = (label, reason) => Object.assign(result, {label, reason});
+  const today = todayInSF(now);
+  const from = calendarDay(permit?.filed_date);
+  const untilStart = calendarDay(job.planned_start_date) - today;
+  if (!permit || records.some(record => ["permit_type","status","filed_date","issued_date"].some(key => record[key] !== permit[key])) ||
+      permit.permit_type !== job.permit_type || !benchmark || !Number.isFinite(untilStart)) {
+    return action("Verify manually", "Missing or conflicting permit, benchmark or planned start.");
+  }
+  // DataSF exposes a floating San Francisco local timestamp. Compute its age using local clock values.
+  const localClock = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Los_Angeles", dateStyle:"short", timeStyle:"medium", hourCycle:"h23"}).format(now).replace(" ", "T");
+  const sourceAge = Date.parse(localClock + "Z") - Date.parse((permit.data_as_of ?? "") + "Z");
+  if (!Number.isFinite(sourceAge) || sourceAge > 2 * day || sourceAge < 0 || !Number.isFinite(from) || from > today) {
+    return action("Verify manually", "Permit filing date or feed timestamp needs verification.");
+  }
+  result.status = permit.status;
+  result.crew = Number(job.crew_days_required);
+  if (whatIf && job.rehearsal_permit_status) {
+    result.status = job.rehearsal_permit_status.toLowerCase();
+    result.overrides.push("Status: " + permit.status + " → " + result.status);
+  }
+  if (whatIf && job.rehearsal_crew_days_required) {
+    result.crew = Number(job.rehearsal_crew_days_required);
+    result.overrides.push("Crew-days: " + job.crew_days_required + " → " + result.crew);
+  }
+  const issued = calendarDay(permit.issued_date);
+  result.age = (result.status === "issued" ? (Number.isFinite(issued) ? issued - from : null) : today - from);
+  if (result.status === "issued") {
+    if (/\b(?:explicit hold|booking hold|hold booking|do not book|hold crew)\b/i.test(job.notes)) return action("Hold for review", "The job notes require a booking hold.");
+    if (!Number.isInteger(result.crew) || result.crew <= 0 || ![1,2,3].includes(Number(job.priority))) return action("Verify manually", "Crew-days or priority need verification.");
+    if (untilStart < 0 || untilStart > 14) return action("Review schedule", "Planned start falls outside the current planning window.");
+    return action("Eligible", "Permit is issued and the job is in the planning window.");
+  }
+  if (!["filed","approved","plancheck","pending"].includes(result.status)) return action("Verify manually", "Current permit status requires a manual check before booking.");
+  if (untilStart <= 7) return action("Chase today", "Start is overdue or within seven days. Hold booking.");
+  if (result.age >= benchmark.p90_days) return action("Chase today", "Permit age has reached its historical P90. Hold booking.");
+  if (result.age > benchmark.median_days) return action("Review at next check", "Permit age is above its historical median. Hold booking.");
+  return action("Monitor", "Pending permit is within its historical median. Hold booking.");
+}
+
+function allocate(results) {
+  let remaining = capacity;
+  const eligible = results.filter(row => row.label === "Eligible").sort((a,b) =>
+    Number(a.job.priority) - Number(b.job.priority) ||
+    a.job.planned_start_date.localeCompare(b.job.planned_start_date) ||
+    a.job.job_id.localeCompare(b.job.job_id));
+  for (const result of eligible) {
+    if (result.crew <= remaining) {
+      remaining -= result.crew;
+      result.allocated = result.crew;
+      result.label = "Provisional booking";
+    } else {
+      result.label = "Defer for capacity";
+      result.reason = "Earliest rebooking date: " + (result.job.earliest_rebook_date || "verify with planner") + ".";
+    }
+  }
+  return remaining;
+}
+
+function render(results, remaining) {
+  for (const [label, value] of [["Jobs reviewed",results.length],["Chase today",results.filter(r=>r.label==="Chase today").length],["Crew-days remaining",remaining]]) {
+    const item = document.createElement("div");
+    const number = document.createElement("strong");
+    number.textContent = value;
+    item.append(number, label);
+    stats.append(item);
+  }
+  for (const row of results) {
+    const tr = body.insertRow();
+    const values = [
+      [row.job.job_id + " · " + row.job.job_name, row.job.permit_number],
+      [row.job.planned_start_date],
+      [row.status + (row.age === null ? "" : " · " + row.age + " days"), row.permit?.data_as_of ? "DataSF as of " + row.permit.data_as_of.replace("T"," ") + " (SF time)" : ""],
+      [row.benchmark ? row.benchmark.median_days + " / " + row.benchmark.p90_days + " days" : "Unavailable", row.benchmark ? row.benchmark.n + " historical permits" : ""],
+      [row.label, row.reason, row.job.notes, ...row.overrides],
+      [String(row.allocated)]
+    ];
+    for (const [primary, ...details] of values) {
+      const td = tr.insertCell();
+      td.textContent = primary;
+      for (const detail of details.filter(Boolean)) {
+        const small = document.createElement("small");
+        small.textContent = detail;
+        td.append(small);
+      }
+    }
+  }
+}
+
+async function request(url) {
+  const response = await fetch(url, {cache:"no-cache", signal:AbortSignal.timeout(18000)});
+  if (!response.ok) throw new Error("Source returned HTTP " + response.status);
+  return response;
+}
+async function run() {
+  refresh.disabled = true;
+  rehearsal.disabled = true;
+  body.replaceChildren();
+  stats.replaceChildren();
+  statusBox.textContent = "Checking published jobs and live permits…";
+  try {
+    const jobs = parseCsv(await (await request(sheetUrl)).text());
+    if (!jobs.length || jobs.some(job => !/^\d{12}$/.test(job.permit_number ?? ""))) throw new Error("The published sheet has no valid job list or contains an invalid permit number.");
+    const query = new URLSearchParams({
+      "$select":"permit_number,permit_type,status,filed_date,issued_date,data_as_of",
+      "$where":"permit_number in (" + [...new Set(jobs.map(job => "'" + job.permit_number + "'"))].join(",") + ")",
+      "$limit":"5000"
+    });
+    let records = [];
+    let feedError = "";
+    try {
+      records = await (await request(permitsUrl + "?" + query)).json();
+      if (!Array.isArray(records)) throw new Error("Unexpected DataSF response");
+    } catch (error) {
+      records = [];
+      feedError = " DataSF unavailable. All bookings held.";
+    }
+    const now = new Date();
+    const results = jobs.map(job => decide(job, records.filter(record => record.permit_number === job.permit_number), now, rehearsal.checked));
+    render(results, allocate(results));
+    statusBox.textContent = (rehearsal.checked ? "Rehearsal run" : "Live run") + " · checked " +
+      now.toLocaleString("en-IE", {timeZone:"America/Los_Angeles"}) + " (SF time)." + feedError;
+  } catch (error) {
+    statusBox.textContent = "Could not read the Jobs sheet. " + error.message + " Try checking again.";
+  } finally { refresh.disabled = false; rehearsal.disabled = false; }
+}
+
+const totals = history.all_types;
+const changes = history.type_3_by_filing_year;
+document.getElementById("evidence").textContent =
+  totals.n.toLocaleString("en-IE") + " eligible permits. The pooled median was " + totals.median_days +
+  " days and " + totals.same_day.toLocaleString("en-IE") + " permits were issued on the filing date. " +
+  "Type 3 median: " + history.by_permit_type["3"].median_days + " days. " +
+  "By filing year it was " + changes["2015"].median_days + " days in 2015 and " + changes["2017"].median_days +
+  " days in 2017. The later cohort had less time to reach issuance before the snapshot.";
+refresh.addEventListener("click", run);
+rehearsal.addEventListener("change", run);
+run();
+</script></body></html>

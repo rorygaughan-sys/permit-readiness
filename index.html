@@ -30,6 +30,8 @@ td small{display:block;color:#4d5850;margin-top:3px;font-weight:400}.recommendat
 .recommendation[data-status="Chase today"]{background:#ffd865;color:#4b2b00}.recommendation[data-status="Provisional booking"]{background:#d7e9d8;color:#214533}.recommendation[data-status="Verify manually"],.recommendation[data-status="Hold for review"]{background:#f4d8c9;color:#6b3020}
 a{color:#254d43;text-underline-offset:3px}.panel+ p{font-size:13px}
 @media(max-width:540px){main{padding-top:13px}.stats{gap:6px}.stats div{padding:9px 7px;border-left-width:3px;font-size:12px}.controls{gap:6px}.site-label{font-size:14px}}
+
+.ask-form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.ask-form label{flex:1 1 270px;font-weight:700}.ask-form input{display:block;width:100%;height:auto;margin-top:5px;border:1px solid #596257;border-radius:3px;background:#fff;padding:11px;font:inherit}.ask-example{font-size:13px;color:#46524b}.answer{border-left:5px solid var(--yellow);padding:10px 12px;background:#f5f2e7;white-space:pre-line}.answer:empty{display:none}
 </style>
 </head>
 <body><main>
@@ -38,6 +40,15 @@ a{color:#254d43;text-underline-offset:3px}.panel+ p{font-size:13px}
 <p id="status" role="status">Loading the Jobs sheet and DataSF…</p>
 <section class="stats" id="stats" aria-label="Planning summary"></section>
 <section class="panel"><h2>Job recommendations</h2><table><thead><tr><th>Job and permit</th><th>Planned start</th><th>Permit status and age</th><th>Historical median / P90</th><th>Recommendation</th><th>Crew-days allocated</th></tr></thead><tbody id="results"></tbody></table></section>
+<section class="panel">
+<h2>Ask about the permits</h2>
+<form id="ask-form" class="ask-form">
+<label for="question">Your question<input id="question" type="text" required maxlength="250" placeholder="Why does PR-03 say Chase today?" aria-describedby="ask-example"></label>
+<button type="submit">Ask</button>
+</form>
+<p class="ask-example" id="ask-example">Try a job ID, “Which permits should we chase?”, or “Why was the overall median zero days?”</p>
+<p id="answer" class="answer" role="status" aria-live="polite"></p>
+</section>
 <section class="panel"><h2>Historical evidence</h2><div id="evidence"></div></section>
 <p><a href="https://docs.google.com/spreadsheets/d/1A1mRdtZ_WhvvV7G0Dpq-bN8n6HboJxgs9wwp_uv6Ay8/edit">Jobs sheet</a> · <a href="https://data.sf.gov/Housing-and-Buildings/Building-Permits/i98e-djp9">DataSF permit records</a> · <a href="https://www.kaggle.com/datasets/aparnashastry/building-permit-applications-data">Historical dataset</a></p>
 </main>
@@ -303,7 +314,65 @@ async function request(url) {
   if (!response.ok) throw new Error("Source returned HTTP " + response.status);
   return response;
 }
+let latestRun = null;
+const answerBox = document.getElementById("answer");
+const questionBox = document.getElementById("question");
+
+function answerQuestion(question) {
+  const text = question.toLowerCase();
+  const ids = [...new Set([...text.matchAll(/\bpr[\s-]?(\d{1,2})\b/g)].map(match => "PR-" + match[1].padStart(2,"0")))];
+  if (ids.length) {
+    if (!latestRun) return "Wait for the live permit check to finish, then ask again.";
+    return ids.map(id => {
+      const row = latestRun.results.find(item => item.job.job_id === id);
+      if (!row) return id + " is not in the published Jobs sheet.";
+      const dates = row.permit?.data_as_of ? " DataSF record as of " + row.permit.data_as_of.slice(0,10) + "." : "";
+      const benchmark = row.benchmark ? " Historical median: " + row.benchmark.median_days +
+        " days; P90: " + row.benchmark.p90_days + " days." : "";
+      return id + " — " + row.label + ". " + row.reason + " Permit status: " + row.status + "." +
+        benchmark + (row.allocated ? " Provisional allocation: " + row.allocated + " crew-days." : "") +
+        dates + (row.overrides.length ? " Rehearsal: " + row.overrides.join(", ") + "." : "");
+    }).join("\n\n");
+  }
+  if (/weather|recipe|insurance|mortgage|election|lottery/.test(text)) return "That question is outside this tool’s scope. Ask about the jobs, permit lead times or crew bookings.";
+  if (/2015|2017|cohort/.test(text)) {
+    const years = history.type_3_by_filing_year;
+    return "For additions, alterations or repairs, the median was " + years["2015"].median_days +
+      " days for 2015 filings and " + years["2017"].median_days +
+      " days for 2017 filings. The later cohort had less time to reach issuance before the snapshot.";
+  }
+  if (/median|percentile|p90|same.day|historical|benchmark/.test(text)) {
+    const type = text.match(/\btype\s*([1-8])\b/)?.[1] ??
+      (/alterations or repairs|additions/.test(text) ? "3" : /over.the.counter/.test(text) ? "8" : /new construction/.test(text) ? "1" : null);
+    if (type) {
+      const row = history.by_permit_type[type];
+      return "Permit type " + type + " had a median of " + row.median_days + " calendar days and a P90 of " +
+        row.p90_days + " days, calculated from " + row.n.toLocaleString("en-IE") + " historical permits.";
+    }
+    const all = history.all_types;
+    return "The overall median was " + all.median_days + " calendar days because " +
+      all.same_day.toLocaleString("en-IE") + " of " + all.n.toLocaleString("en-IE") +
+      " eligible permits were issued on their filing date. The tool uses a separate benchmark for each permit type.";
+  }
+  if (/chase|crew|book|recommend|priority|hold/.test(text)) {
+    if (!latestRun) return "Wait for the live permit check to finish, then ask again.";
+    const chase = latestRun.results.filter(row => row.label === "Chase today").map(row => row.job.job_id);
+    const bookings = latestRun.results.filter(row => row.allocated).map(row => row.job.job_id + " (" + row.allocated + " crew-days)");
+    return (latestRun.rehearsal ? "Rehearsal results. " : "") + "Chase today: " +
+      (chase.join(", ") || "none") + ". Provisional bookings: " + (bookings.join(", ") || "none") +
+      ". Remaining capacity: " + latestRun.remaining + " crew-days.";
+  }
+  return "I can answer questions about job recommendations, historical permit lead times and crew bookings. Try asking about a job ID or a permit type.";
+}
+
+document.getElementById("ask-form").addEventListener("submit", event => {
+  event.preventDefault();
+  answerBox.textContent = answerQuestion(questionBox.value.trim());
+});
+
 async function run() {
+  latestRun = null;
+  answerBox.textContent = "";
   refresh.disabled = true;
   rehearsal.disabled = true;
   body.replaceChildren();
@@ -328,7 +397,9 @@ async function run() {
     }
     const now = new Date();
     const results = jobs.map(job => decide(job, records.filter(record => record.permit_number === job.permit_number), now, rehearsal.checked));
-    render(results, allocate(results));
+    const remaining = allocate(results);
+    latestRun = {results,remaining,rehearsal:rehearsal.checked};
+    render(results, remaining);
     statusBox.textContent = (rehearsal.checked ? "Rehearsal run" : "Live run") + " · checked " +
       now.toLocaleString("en-IE", {timeZone:"America/Los_Angeles"}) + " (SF time)." + feedError;
   } catch (error) {

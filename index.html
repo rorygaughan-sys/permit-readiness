@@ -374,6 +374,14 @@ function answerQuestion(question, snapshot = latestRun) {
     return ids.map(id => {
       const row = latestRun.results.find(item => item.job.job_id === id);
       if (!row) return id + " is not in the published Jobs sheet.";
+      if (/\b(?:how many calendar days old|how old|permit age)\b/.test(text)) {
+        if (row.age === null || row.status === "Unavailable") return id + " — Permit age is unavailable. " + row.reason;
+        const checked = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Los_Angeles", year:"numeric", month:"2-digit", day:"2-digit"}).format(snapshot.now);
+        const filed = row.permit?.filed_date?.slice(0,10);
+        if (row.status === "issued") return id + " was issued " + row.age + " calendar days after filing.";
+        return id + " is " + row.age + " calendar " + (row.age === 1 ? "day" : "days") + " old. " +
+          (filed ? "Filed " + filed + " and checked " + checked + " using San Francisco dates." : "");
+      }
       const dates = row.permit?.data_as_of ? " DataSF record as of " + row.permit.data_as_of.slice(0,10) + "." : "";
       const benchmark = row.benchmark ? " Historical median: " + row.benchmark.median_days +
         " days; P90: " + row.benchmark.p90_days + " days." : "";
@@ -387,7 +395,8 @@ function answerQuestion(question, snapshot = latestRun) {
     const years = history.type_3_by_filing_year;
     return "For additions, alterations or repairs, the median was " + years["2015"].median_days +
       " days for 2015 filings and " + years["2017"].median_days +
-      " days for 2017 filings. The later cohort had less time to reach issuance before the snapshot.";
+      " days for 2017 filings. P90 fell from " + years["2015"].p90_days + " to " + years["2017"].p90_days +
+      " calendar days. The later cohort had less time to reach issuance before the snapshot.";
   }
   if (/median|percentile|p90|same.day|historical|benchmark/.test(text)) {
     const type = text.match(/\btype\s*([1-8])\b/)?.[1] ??
@@ -429,6 +438,12 @@ document.getElementById("ask-form").addEventListener("submit", async event => {
   const snapshot = latestRun;
   const policyAnswer = answerQuestion(question,snapshot);
   const exactPolicy = /what should we do|today.s plan|action plan|\ball (?:jobs|rows)\b|what[- ]if|rehearsal|weather|recipe|insurance|mortgage|election|lottery/i.test(question);
+  const standardDataQuestion = /^why was the overall median zero days\??$|^how did type 3 lead times compare in 2015 and 2017\??$|^(?:what is|what are) the median and p90 for (?:permit )?type [1-8]\??$/i.test(question) ||
+    (/\bpr[\s-]?\d{1,2}\b/i.test(question) && /\b(?:how many calendar days old|how old|permit age)\b/i.test(question));
+  if (standardDataQuestion) {
+    answerBox.textContent = "Data answer · " + policyAnswer;
+    return;
+  }
   if (exactPolicy) {
     answerBox.textContent = "Policy answer · " + policyAnswer;
     return;

@@ -32,6 +32,7 @@ a{color:#254d43;text-underline-offset:3px}.panel+ p{font-size:13px}
 @media(max-width:540px){main{padding-top:13px}.stats{gap:6px}.stats div{padding:9px 7px;border-left-width:3px;font-size:12px}.controls{gap:6px}.site-label{font-size:14px}}
 
 .ask-form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.ask-form label{flex:1 1 270px;font-weight:700}.ask-form input{display:block;width:100%;height:auto;margin-top:5px;border:1px solid #596257;border-radius:3px;background:#fff;padding:11px;font:inherit}.ask-example{font-size:13px;color:#46524b}.answer{border-left:5px solid var(--yellow);padding:10px 12px;background:#f5f2e7;white-space:pre-line}.answer:empty{display:none}
+.question-examples{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.question-examples button{font:600 13px/1.35 "DM Sans",system-ui,sans-serif;text-transform:none;letter-spacing:normal;background:#fffdf5;box-shadow:none;padding:7px 10px}.answer{white-space:pre-wrap}
 </style>
 </head>
 <body><main>
@@ -46,7 +47,15 @@ a{color:#254d43;text-underline-offset:3px}.panel+ p{font-size:13px}
 <label for="question">Your question<input id="question" type="text" required maxlength="250" placeholder="Why does PR-03 say Chase today?" aria-describedby="ask-example"></label>
 <button type="submit">Ask</button>
 </form>
-<p class="ask-example" id="ask-example">Try a job ID, “Which permits should we chase?”, or “Why was the overall median zero days?”</p>
+<p class="ask-example" id="ask-example">Choose an example or type a question about the current plan.</p>
+<div class="question-examples" aria-label="Example questions">
+<button type="button" class="question-example">What should we do today?</button>
+<button type="button" class="question-example">Why does PR-03 say Chase today?</button>
+<button type="button" class="question-example">What if PR-06 were issued and needed four crew-days?</button>
+<button type="button" class="question-example">Why was the overall median zero days?</button>
+<button type="button" class="question-example">How did type 3 lead times compare in 2015 and 2017?</button>
+<button type="button" class="question-example">What will the weather be tomorrow?</button>
+</div>
 <p id="answer" class="answer" role="status" aria-live="polite"></p>
 </section>
 <section class="panel"><h2>Historical evidence</h2><div id="evidence"></div></section>
@@ -318,8 +327,47 @@ let latestRun = null;
 const answerBox = document.getElementById("answer");
 const questionBox = document.getElementById("question");
 
-function answerQuestion(question) {
+function dailyPlan(snapshot) {
+  const title = snapshot.rehearsal ? "Rehearsal plan" : "Today's plan";
+  return title + "\n" + snapshot.results.map(row => row.job.job_id + " — " + row.label +
+    ". " + row.reason + " Crew-days allocated: " + row.allocated + "." +
+    (row.overrides.length ? " Rehearsal: " + row.overrides.join(", ") + "." : "")).join("\n") +
+    "\n\nCrew capacity: " + (capacity - snapshot.remaining) + " of " + capacity +
+    " crew-days allocated; " + snapshot.remaining + " remaining.";
+}
+
+function rehearsalAnswer(text, snapshot) {
+  if (!snapshot) return "Wait for the live permit check to finish, then ask again.";
+  const useExample = /\bpr[\s-]?0?6\b/.test(text) && /\bissued\b/.test(text) &&
+    /\b(?:four|4)\s+crew.days\b/.test(text);
+  const target = useExample ? "PR-06" : text.match(/\bpr[\s-]?(\d{1,2})\b/)?.[1]?.padStart(2,"0");
+  if (!useExample && !/\bsheet\b|\boverrides?\b|^what[- ]if\s*$|^rehearsal\s*\??$/.test(text)) {
+    return "To test your own scenario, add values to the rehearsal columns in the Jobs sheet and ask “What if we use the sheet overrides?”";
+  }
+  const id = useExample ? target : target ? "PR-" + target : null;
+  const jobs = snapshot.jobs.map(job => useExample
+    ? {...job,rehearsal_permit_status:job.job_id===id?"issued":"",rehearsal_crew_days_required:job.job_id===id?"4":""}
+    : id && job.job_id!==id ? {...job,rehearsal_permit_status:"",rehearsal_crew_days_required:""} : job);
+  const changed = jobs.filter(job => job.rehearsal_permit_status || job.rehearsal_crew_days_required);
+  if (!changed.length) return "No rehearsal values were found. Fill in a rehearsal column in the Jobs sheet and refresh, or try the PR-06 example.";
+  const scenario = jobs.map(job => decide(job, snapshot.records.filter(record => record.permit_number===job.permit_number), snapshot.now, true));
+  const baseline = snapshot.jobs.map(job => decide(job, snapshot.records.filter(record => record.permit_number===job.permit_number),snapshot.now,false));
+  const remaining = allocate(scenario);
+  allocate(baseline);
+  const differences = scenario.filter((row,index) => row.label !== baseline[index].label || row.allocated !== baseline[index].allocated)
+    .map(row => row.job.job_id + " → " + row.label + " (" + row.allocated + " crew-days)");
+  return (useExample ? "Demo override: PR-06 → issued; four crew-days requested. " : "Jobs sheet overrides. ") +
+    "Changes from the live plan: " + (differences.join("; ") || "none under the current policy and live evidence") + ".\n\n" +
+    dailyPlan({results:scenario,remaining,rehearsal:true});
+}
+
+function answerQuestion(question, snapshot = latestRun) {
   const text = question.toLowerCase();
+  if (/weather|recipe|insurance|mortgage|election|lottery/.test(text)) return "That question is outside this tool’s scope. Ask about the jobs, permit lead times or crew bookings.";
+  if (/\bwhat[- ]if\b|\brehearsal\b/.test(text)) return rehearsalAnswer(text,snapshot);
+  if (/what should we do|today.s plan|action plan|\ball (?:jobs|rows)\b/.test(text)) {
+    return snapshot ? dailyPlan(snapshot) : "Wait for the live permit check to finish, then ask again.";
+  }
   const ids = [...new Set([...text.matchAll(/\bpr[\s-]?(\d{1,2})\b/g)].map(match => "PR-" + match[1].padStart(2,"0")))];
   if (ids.length) {
     if (!latestRun) return "Wait for the live permit check to finish, then ask again.";
@@ -366,12 +414,25 @@ function answerQuestion(question) {
 }
 
 const aiEndpoint = "https://permit-readiness-ai.rorygaughan.workers.dev/ask";
-const askButton = document.querySelector("#ask-form button");
+const askForm = document.getElementById("ask-form");
+const askButton = askForm.querySelector('button[type="submit"]');
+for (const example of document.querySelectorAll(".question-example")) {
+  example.addEventListener("click", () => {
+    questionBox.value = example.textContent;
+    askForm.requestSubmit();
+  });
+}
 document.getElementById("ask-form").addEventListener("submit", async event => {
   event.preventDefault();
   const question = questionBox.value.trim();
   if (!question || askButton.disabled) return;
   const snapshot = latestRun;
+  const policyAnswer = answerQuestion(question,snapshot);
+  const exactPolicy = /what should we do|today.s plan|action plan|\ball (?:jobs|rows)\b|what[- ]if|rehearsal|weather|recipe|insurance|mortgage|election|lottery/i.test(question);
+  if (exactPolicy) {
+    answerBox.textContent = "Policy answer · " + policyAnswer;
+    return;
+  }
   const evidence = {
     historical:history,
     live:snapshot ? {
@@ -397,7 +458,7 @@ document.getElementById("ask-form").addEventListener("submit", async event => {
     if (typeof result.answer !== "string" || !result.answer.trim()) throw new Error("No AI answer");
     if (snapshot === latestRun) answerBox.textContent = "AI explanation · " + result.answer;
   } catch {
-    if (snapshot === latestRun) answerBox.textContent = "Built-in answer · " + answerQuestion(question);
+    if (snapshot === latestRun) answerBox.textContent = "Built-in answer · " + policyAnswer;
   } finally {
     askButton.disabled = false;
   }
@@ -431,7 +492,7 @@ async function run() {
     const now = new Date();
     const results = jobs.map(job => decide(job, records.filter(record => record.permit_number === job.permit_number), now, rehearsal.checked));
     const remaining = allocate(results);
-    latestRun = {results,remaining,rehearsal:rehearsal.checked};
+    latestRun = {results,remaining,rehearsal:rehearsal.checked,jobs,records,now};
     render(results, remaining);
     statusBox.textContent = (rehearsal.checked ? "Rehearsal run" : "Live run") + " · checked " +
       now.toLocaleString("en-IE", {timeZone:"America/Los_Angeles"}) + " (SF time)." + feedError;
